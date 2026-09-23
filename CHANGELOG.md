@@ -4,6 +4,23 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.4.1] - 2026-09-23
+
+### Changed
+
+- Upgraded `@anthropic-ai/claude-agent-sdk` from `^0.3.156` to `0.3.280`. Its bundled Claude Code (2.1.280) knows `claude-opus-5-5` natively, so the summarizer and the companion run on Opus 5.5 (`S0NDER_MODEL="claude-opus-5-5[1m]"`) through a CLI that knows the model.
+- Reasoning settings are shared in `env.ts` (`REASONING`) and pin `effort: "high"` on both the summarizer and the companion. Opus 5.5 defaults to `medium` where Opus 5 defaulted to `high`, so leaving it unset would have silently thought less.
+
+### Fixed
+
+- Companion follow-up turns resume with the same system prompt and tools as the first turn. Before, a resumed turn got an empty system prompt (dropping the guidelines) and the CLI's full default toolset, and on Opus 5.5 a changed tool list between turns also discards the earlier reasoning.
+- The account's claude.ai connectors (Gmail, Drive, Calendar and others, about 105 tools) no longer load into summarizer and companion sessions. `settingSources: []` did not stop the CLI from fetching them. `cleanEnv()` now sets `ENABLE_CLAUDEAI_MCP_SERVERS=false`.
+
+### Security
+
+- The summarizer, which reads untrusted web content, now passes `tools: []`. The old `allowedTools: []` blocked nothing under `bypassPermissions`, so a summarization turn had the default toolset.
+- The companion's curl/wget guard now actually runs. It was a `canUseTool` callback, which `bypassPermissions` skips entirely. It is now a `PreToolUse` hook that matches curl/wget only in command position, so a real `curl https://...` is denied while `agent-browser open "https://curl.se"` still runs. localhost and 127.0.0.1 stay allowed for the transcript endpoint.
+
 ## [0.4.0] - 2026-08-05
 
 ### Added
@@ -107,6 +124,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 - Dark/light mode toggle
 - Dedup and caching
 
+[0.4.1]: https://github.com/alkautsarf/elsummariz00r/releases/tag/v0.4.1
 [0.4.0]: https://github.com/alkautsarf/elsummariz00r/releases/tag/v0.4.0
 [0.3.1]: https://github.com/alkautsarf/elsummariz00r/releases/tag/v0.3.1
 [0.3.0]: https://github.com/alkautsarf/elsummariz00r/releases/tag/v0.3.0

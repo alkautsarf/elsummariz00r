@@ -1,5 +1,5 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
-import { getModel, cleanEnv } from "./env";
+import { getModel, cleanEnv, REASONING } from "./env";
 
 const TIMEOUT_MS = 120_000;
 
@@ -119,12 +119,14 @@ ${content}`;
       prompt,
       options: {
         systemPrompt,
-        allowedTools: [],
+        // tools: [] is the real restriction. allowedTools: [] blocks nothing
+        // under bypassPermissions, and this call reads untrusted web content.
+        tools: [],
         maxTurns: 1,
         permissionMode: "bypassPermissions",
         allowDangerouslySkipPermissions: true,
         model: getModel(),
-        thinking: { type: "adaptive" },
+        ...REASONING,
         settingSources: [],
         env,
       },

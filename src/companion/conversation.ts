@@ -1,7 +1,31 @@
-import { query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import { query, type SDKMessage, type HookCallback } from "@anthropic-ai/claude-agent-sdk";
 import { buildSystemPrompt, COMPANION_CDP_BASE, COMPANION_CDP_PROXY } from "./tools";
 import { HOME } from "../storage";
-import { getModel, cleanEnv } from "../env";
+import { getModel, cleanEnv, REASONING } from "../env";
+
+/**
+ * Deny curl/wget to external hosts (the web goes through agent-browser; the
+ * YouTube transcript endpoint on localhost stays allowed). A PreToolUse hook,
+ * not canUseTool: under bypassPermissions the SDK approves every call before
+ * canUseTool is consulted, so that guard never ran. Matches curl/wget only in
+ * command position, so `agent-browser open "https://curl.se"` still runs.
+ */
+const FETCH_CMD = /(?:^|[;&|(`]|\$\()\s*(?:sudo\s+)?(?:curl|wget)\b/i;
+
+const blockExternalFetch: HookCallback = async (input) => {
+  if (input.hook_event_name !== "PreToolUse") return {};
+  const cmd = String((input.tool_input as { command?: unknown } | null)?.command ?? "");
+  if (FETCH_CMD.test(cmd) && !cmd.includes("127.0.0.1") && !cmd.includes("localhost")) {
+    return {
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "deny",
+        permissionDecisionReason: "Use agent-browser to access the web, not curl/wget.",
+      },
+    };
+  }
+  return {};
+};
 
 // No maxTurns limit — let the agent run as long as needed
 // No timeout — let the agent run as long as needed
@@ -134,19 +158,10 @@ export async function chat(
     cwd: HOME,
     abortController,
     includePartialMessages: true,
-    thinking: { type: "adaptive" },
+    ...REASONING,
     settingSources: [], // SDK isolation — don't load ~/.claude/settings.json
     disallowedTools: ["WebFetch", "WebSearch", "ToolSearch", "Agent"],
-    canUseTool: (toolName: string, input: Record<string, unknown>) => {
-      // Block curl/wget to external URLs (allow localhost for YouTube transcript endpoint)
-      if (toolName === "Bash") {
-        const cmd = String(input.command || "");
-        if (/\b(curl|wget)\b/i.test(cmd) && !cmd.includes("127.0.0.1") && !cmd.includes("localhost")) {
-          return { behavior: "deny" as const, message: "Use agent-browser to access the web, not curl/wget." };
-        }
-      }
-      return { behavior: "allow" as const };
-    },
+    hooks: { PreToolUse: [{ matcher: "Bash", hooks: [blockExternalFetch] }] },
   };
 
   // Tools/system-prompt applied to any fresh (non-resume) session. Also reused by the
@@ -163,8 +178,15 @@ export async function chat(
   };
 
   if (isResume) {
-    // Resume the existing session — Claude has full conversation history
+    // Resume the existing session — Claude has full conversation history.
+    // Re-send the same system prompt and tools: left unset, the CLI resumes
+    // with an empty system prompt (dropping the guidelines) and its full
+    // default toolset, and on Opus 5.5 a changed tool list between turns also
+    // discards the earlier reasoning.
     options.resume = conv.sessionId;
+    options.systemPrompt = buildSystemPrompt();
+    options.tools = FRESH_TOOLS;
+    options.allowedTools = FRESH_TOOLS;
     log("chat", `resuming session ${conv.sessionId!.slice(0, 8)}`);
   } else {
     // New session — set system prompt and tools

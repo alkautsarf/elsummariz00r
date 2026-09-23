@@ -32,12 +32,26 @@ export async function loadEnv(): Promise<void> {
   }
 }
 
-/** Return process.env without CLAUDECODE (avoids nested session detection). */
+/**
+ * Return process.env for SDK sessions: without CLAUDECODE (avoids nested
+ * session detection) and with the account's claude.ai connectors (Gmail,
+ * Drive, Calendar, ...) turned off. settingSources: [] does not stop the CLI
+ * from loading them (~105 tools), they are never needed here, and these
+ * sessions run under bypassPermissions.
+ */
 export function cleanEnv(): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = { ...process.env };
   delete env.CLAUDECODE;
+  env.ENABLE_CLAUDEAI_MCP_SERVERS = "false";
   return env;
 }
+
+/**
+ * Reasoning settings shared by every SDK call. Effort is explicit rather than
+ * the per-model default: Opus 5.5 defaults to "medium" where Opus 5 defaulted
+ * to "high", so leaving it unset would silently think less than before.
+ */
+export const REASONING = { thinking: { type: "adaptive" as const }, effort: "high" as const };
 
 /** Get the configured model (ELS_MODEL, then S0NDER_MODEL, else default). */
 export function getModel(): string {
