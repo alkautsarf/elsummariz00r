@@ -55,5 +55,5 @@ export const REASONING = { thinking: { type: "adaptive" as const }, effort: "hig
 
 /** Get the configured model (ELS_MODEL, then S0NDER_MODEL, else default). */
 export function getModel(): string {
-  return process.env.ELS_MODEL || process.env.S0NDER_MODEL || "claude-opus-4-8";
+  return process.env.ELS_MODEL || process.env.S0NDER_MODEL || "claude-opus-5-5";
 }

@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.4.2] - 2026-11-14
+
+### Changed
+
+- Built-in default model (used when neither `ELS_MODEL` nor `S0NDER_MODEL` is set) moved from `claude-opus-4-8` to `claude-opus-5-5`. The README and `.env.example` now point at `getModel()` instead of repeating the model id.
+
 ## [0.4.1] - 2026-09-23
 
 ### Changed
@@ -124,6 +130,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 - Dark/light mode toggle
 - Dedup and caching
 
+[0.4.2]: https://github.com/alkautsarf/elsummariz00r/releases/tag/v0.4.2
 [0.4.1]: https://github.com/alkautsarf/elsummariz00r/releases/tag/v0.4.1
 [0.4.0]: https://github.com/alkautsarf/elsummariz00r/releases/tag/v0.4.0
 [0.3.1]: https://github.com/alkautsarf/elsummariz00r/releases/tag/v0.3.1
