@@ -13,6 +13,21 @@ interface WSData {
   tabUrl: string;
 }
 
+// Any web page can reach localhost, and this server drives a Claude with Bash.
+// Only the panel's own page may talk to it. The Host check stops DNS rebinding;
+// browsers always send Origin on a WebSocket, so /ws requires one.
+const PANEL_HOSTS = [`127.0.0.1:${COMPANION_PORT}`, `localhost:${COMPANION_PORT}`];
+
+export function isAllowedRequest(req: Request, isWebSocket: boolean): boolean {
+  if (!PANEL_HOSTS.includes(req.headers.get("host") || "")) return false;
+  // Plain cross-site GETs (an <img> tag) carry no Origin, but browsers label them.
+  const site = req.headers.get("sec-fetch-site");
+  if (site !== null && site !== "same-origin" && site !== "none") return false;
+  const origin = req.headers.get("origin");
+  if (origin === null) return !isWebSocket;
+  return PANEL_HOSTS.some((host) => origin === `http://${host}`);
+}
+
 export function startServer() {
   const server = Bun.serve<WSData>({
     port: COMPANION_PORT,
@@ -20,6 +35,10 @@ export function startServer() {
 
     async fetch(req, server) {
       const url = new URL(req.url);
+
+      if (!isAllowedRequest(req, url.pathname === "/ws")) {
+        return new Response("Forbidden", { status: 403 });
+      }
 
       // WebSocket upgrade
       if (url.pathname === "/ws") {
@@ -37,7 +56,12 @@ export function startServer() {
       // Chat UI
       if (url.pathname === "/" || url.pathname === "/chat") {
         return new Response(CHAT_HTML, {
-          headers: { "Content-Type": "text/html; charset=utf-8" },
+          headers: {
+            "Content-Type": "text/html; charset=utf-8",
+            // A page that frames the panel could trick the user into typing prompts.
+            "Content-Security-Policy": "frame-ancestors 'none'",
+            "X-Frame-Options": "DENY",
+          },
         });
       }
 

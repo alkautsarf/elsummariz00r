@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.4.3] - 2026-12-23
+
+### Changed
+
+- Built-in default model moved from `claude-opus-5-5` to `claude-opus-5-6`.
+- Upgraded `@anthropic-ai/claude-agent-sdk` from `0.3.280` to `0.3.357`, whose bundled Claude Code knows `claude-opus-5-6`.
+
+### Security
+
+- The companion server only answers its own panel. It checks `Host`, `Origin` and `Sec-Fetch-Site`, and a WebSocket must send the panel's `Origin`. Before, any web page could open a socket to `127.0.0.1:7700` and prompt a Claude that has Bash.
+- The panel can no longer be framed by another page.
+- Crafted markdown links in a reply can no longer break out of the link and run script in the panel.
+- The curl/wget guard allows only a plain curl of the companion's own server. Before, `localhost` anywhere in the command let it through.
+
 ## [0.4.2] - 2026-11-14
 
 ### Changed
@@ -130,6 +144,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 - Dark/light mode toggle
 - Dedup and caching
 
+[0.4.3]: https://github.com/alkautsarf/elsummariz00r/releases/tag/v0.4.3
 [0.4.2]: https://github.com/alkautsarf/elsummariz00r/releases/tag/v0.4.2
 [0.4.1]: https://github.com/alkautsarf/elsummariz00r/releases/tag/v0.4.1
 [0.4.0]: https://github.com/alkautsarf/elsummariz00r/releases/tag/v0.4.0

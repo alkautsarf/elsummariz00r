@@ -1,21 +1,36 @@
 import { query, type SDKMessage, type HookCallback } from "@anthropic-ai/claude-agent-sdk";
-import { buildSystemPrompt, COMPANION_CDP_BASE, COMPANION_CDP_PROXY } from "./tools";
+import { buildSystemPrompt, COMPANION_CDP_BASE, COMPANION_CDP_PROXY, COMPANION_PORT } from "./tools";
 import { HOME } from "../storage";
 import { getModel, cleanEnv, REASONING } from "../env";
 
 /**
- * Deny curl/wget to external hosts (the web goes through agent-browser; the
- * YouTube transcript endpoint on localhost stays allowed). A PreToolUse hook,
+ * Deny curl/wget (the web goes through agent-browser). The one allowed shape is
+ * a plain curl of this server, which serves YouTube transcripts. A PreToolUse hook,
  * not canUseTool: under bypassPermissions the SDK approves every call before
  * canUseTool is consulted, so that guard never ran. Matches curl/wget only in
  * command position, so `agent-browser open "https://curl.se"` still runs.
  */
-const FETCH_CMD = /(?:^|[;&|(`]|\$\()\s*(?:sudo\s+)?(?:curl|wget)\b/i;
+const FETCH_CMD = /(?:^|[;&|(`\n]|\$\()\s*(?:sudo\s+)?(?:\/\S*\/)?(?:curl|wget)\b/i;
+
+// Matches the whole argument list, so a second URL, an upload flag or a
+// "localhost" hidden in another host's query string is not covered by it.
+const LOCAL_CURL = new RegExp(
+  `(^|[;&|(\\n]|\\$\\()\\s*curl(?:\\s+-[sSf]+)*\\s+` +
+  `(?:"http://(?:127\\.0\\.0\\.1|localhost):${COMPANION_PORT}/[^"\\s\`$\\\\]*"` +
+  `|'http://(?:127\\.0\\.0\\.1|localhost):${COMPANION_PORT}/[^'\\s]*'` +
+  `|http://(?:127\\.0\\.0\\.1|localhost):${COMPANION_PORT}/[\\w./?=:%-]*)` +
+  `(?=\\s*(?:$|[;&|)\\n]|2>))`,
+  "g",
+);
+
+export function isBlockedFetch(cmd: string): boolean {
+  return FETCH_CMD.test(cmd.replace(LOCAL_CURL, "$1"));
+}
 
 const blockExternalFetch: HookCallback = async (input) => {
   if (input.hook_event_name !== "PreToolUse") return {};
   const cmd = String((input.tool_input as { command?: unknown } | null)?.command ?? "");
-  if (FETCH_CMD.test(cmd) && !cmd.includes("127.0.0.1") && !cmd.includes("localhost")) {
+  if (isBlockedFetch(cmd)) {
     return {
       hookSpecificOutput: {
         hookEventName: "PreToolUse",

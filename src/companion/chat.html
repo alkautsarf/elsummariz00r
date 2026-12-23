@@ -337,23 +337,24 @@
       } else { links.push(`${esc(text)}`); }
       return `\x00L${links.length-1}\x00`;
     });
-    let r = esc(withPh)
+    const r = esc(withPh)
       .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
       .replace(/\*(.+?)\*/g, '<em>$1</em>')
       .replace(/`(.+?)`/g, '<code>$1</code>')
       .replace(/\n/g, '<br>');
-    for (let i = 0; i < links.length; i++) r = r.replace(`\x00L${i}\x00`, links[i]);
-    return r;
+    // One pass with a function: a string replacement would expand $` and $' from a URL.
+    return r.replace(/\x00L(\d+)\x00/g, (_, i) => links[+i]);
   }
 
   function md(text) {
     const cb = [];
-    const t = text.replace(/```(\w*)\n([\s\S]*?)```/g, (_, l, c) => {
+    // \x00 marks our placeholders, so the text itself may not contain it.
+    const t = text.replace(/\x00/g, '').replace(/```(\w*)\n([\s\S]*?)```/g, (_, l, c) => {
       cb.push(`<pre><code>${esc(c.replace(/\n$/, ''))}</code></pre>`);
       return `\x00C${cb.length-1}\x00`;
     }).replace(/^(#{1,3} .+)\n(?!#|\n)/gm, '$1\n\n');
 
-    let r = t.split('\n\n').map(b => {
+    const r = t.split('\n\n').map(b => {
       b = b.trim(); if (!b) return '';
       const m = b.match(/^\x00C(\d+)\x00$/); if (m) return cb[+m[1]];
       if (b.startsWith('### ')) return `<h3>${inlineMd(b.slice(4))}</h3>`;
@@ -363,8 +364,7 @@
       if (b.startsWith('> ')) return `<blockquote>${inlineMd(b.split('\n').map(l=>l.replace(/^>\s?/,'')).join('\n'))}</blockquote>`;
       return `<p>${inlineMd(b)}</p>`;
     }).filter(Boolean).join('\n');
-    for (let i = 0; i < cb.length; i++) r = r.replace(`\x00C${i}\x00`, cb[i]);
-    return r;
+    return r.replace(/\x00C(\d+)\x00/g, (_, i) => cb[+i]);
   }
 
   // ─── Tool call cleanup ───
