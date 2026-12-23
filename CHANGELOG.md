@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.4.4] - 2026-12-23
+
+### Security
+
+- Rewrote the companion's curl/wget guard. In 0.4.3 an outside address still got through after a redirect (`curl <local url> 2>/dev/null https://...`), or when a redirect, shell keyword, assignment or wrapper such as `xargs` came before curl. Now any curl or wget is refused except a plain curl of the companion's own server, and the refusal says which form is allowed.
+
 ## [0.4.3] - 2026-12-23
 
 ### Changed
@@ -144,6 +150,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 - Dark/light mode toggle
 - Dedup and caching
 
+[0.4.4]: https://github.com/alkautsarf/elsummariz00r/releases/tag/v0.4.4
 [0.4.3]: https://github.com/alkautsarf/elsummariz00r/releases/tag/v0.4.3
 [0.4.2]: https://github.com/alkautsarf/elsummariz00r/releases/tag/v0.4.2
 [0.4.1]: https://github.com/alkautsarf/elsummariz00r/releases/tag/v0.4.1

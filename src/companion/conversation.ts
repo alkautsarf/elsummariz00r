@@ -7,24 +7,40 @@ import { getModel, cleanEnv, REASONING } from "../env";
  * Deny curl/wget (the web goes through agent-browser). The one allowed shape is
  * a plain curl of this server, which serves YouTube transcripts. A PreToolUse hook,
  * not canUseTool: under bypassPermissions the SDK approves every call before
- * canUseTool is consulted, so that guard never ran. Matches curl/wget only in
- * command position, so `agent-browser open "https://curl.se"` still runs.
+ * canUseTool is consulted, so that guard never ran. A guardrail for the model,
+ * not a sandbox: Bash has other ways to reach the network.
  */
-const FETCH_CMD = /(?:^|[;&|(`\n]|\$\()\s*(?:sudo\s+)?(?:\/\S*\/)?(?:curl|wget)\b/i;
-
-// Matches the whole argument list, so a second URL, an upload flag or a
-// "localhost" hidden in another host's query string is not covered by it.
+// The one allowed curl, matched whole: a single URL on this server, optional
+// output redirects, then a real end of command. Arguments may legally follow a
+// redirect, so a redirect alone does not end it. It must also start a command:
+// after xargs, for example, more URLs would be appended.
+const LOCAL = String.raw`http://(?:127\.0\.0\.1|localhost):${COMPANION_PORT}/`;
 const LOCAL_CURL = new RegExp(
-  `(^|[;&|(\\n]|\\$\\()\\s*curl(?:\\s+-[sSf]+)*\\s+` +
-  `(?:"http://(?:127\\.0\\.0\\.1|localhost):${COMPANION_PORT}/[^"\\s\`$\\\\]*"` +
-  `|'http://(?:127\\.0\\.0\\.1|localhost):${COMPANION_PORT}/[^'\\s]*'` +
-  `|http://(?:127\\.0\\.0\\.1|localhost):${COMPANION_PORT}/[\\w./?=:%-]*)` +
-  `(?=\\s*(?:$|[;&|)\\n]|2>))`,
+  String.raw`(^|[;&|({!\n]|\$\(|\b(?:do|then|else|if|while|until|time)[ \t])[ \t]*curl(?:[ \t]+-[sSf]+)*[ \t]+` +
+    String.raw`(?:"${LOCAL}[^"\s\x60$\\]*"|'${LOCAL}[^'\s]*'|${LOCAL}[\w./?=:%-]*)` +
+    String.raw`(?:[ \t]+[12]?>>?(?:&[12]|[ \t]*[\w./-]+)(?=[\s;&|)]|$))*` +
+    String.raw`(?=[ \t]*(?:$|[;|)\n]|&&|&(?![>&\d])))`,
   "g",
 );
+// Any other curl or wget standing as a word, wherever it is, except as the
+// subject of a harmless lookup.
+const FETCH_WORD =
+  /(?<!\b(?:man|which|type|command -v) )(?<!:\/\/[^\s"'`;&|(){}<>]*)(?<![\w.:-])(?:curl|wget)(?![\w.:=-])/i;
+// These can run quoted text as a command, so then nothing is blanked out.
+const RUNS_TEXT = /\b(?:eval|xargs|source)\b|\$'|\b(?:ba|z|da|k)?sh(?=\s*(?:$|[;&|)<\n]|-))/;
+
+/** Blank out quoted text such as `fill @e1 "how to use curl"`, which is not a command. */
+function dropQuotedText(cmd: string): string {
+  if (RUNS_TEXT.test(cmd)) return cmd;
+  return cmd.replace(/\\.|'[^'\n]*'|"(?:[^"\\\n]|\\.)*"/g, (q) =>
+    /^['"].*\s.*['"]$/.test(q) && !/^".*(?:\$\(|`)/.test(q) ? '""' : q,
+  );
+}
 
 export function isBlockedFetch(cmd: string): boolean {
-  return FETCH_CMD.test(cmd.replace(LOCAL_CURL, "$1"));
+  // The shell drops a backslash-newline before it parses, so we do too.
+  const joined = cmd.replace(/\\\r?\n/g, "");
+  return FETCH_WORD.test(dropQuotedText(joined.replace(LOCAL_CURL, "$1")));
 }
 
 const blockExternalFetch: HookCallback = async (input) => {
@@ -35,7 +51,7 @@ const blockExternalFetch: HookCallback = async (input) => {
       hookSpecificOutput: {
         hookEventName: "PreToolUse",
         permissionDecision: "deny",
-        permissionDecisionReason: "Use agent-browser to access the web, not curl/wget.",
+        permissionDecisionReason: `Use agent-browser to access the web, not curl/wget. Only a plain curl of http://127.0.0.1:${COMPANION_PORT}/ is allowed.`,
       },
     };
   }
